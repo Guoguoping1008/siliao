@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>饲料法规 RAG 项目 · 现状报告 2026-11-17</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#fff; --fg:#1a1d21; --muted:#5f6672; --line:#e3e6ea;
+    --ok:#0f7b47; --okbg:#e7f5ed; --warn:#8a5a00; --warnbg:#fdf3e0;
+    --bad:#b3261e; --badbg:#fdeceb; --info:#40546b; --infobg:#eef2f7;
+    --accent:#1a5fb4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14161a; --card:#1c1f24; --fg:#e6e8ea; --muted:#9aa3af; --line:#2b3038;
+      --ok:#5fd39a; --okbg:#12301f; --warn:#e3b341; --warnbg:#33280c;
+      --bad:#ff8a80; --badbg:#3a1a18; --info:#a9bad0; --infobg:#1e242c;
+      --accent:#7aa8f0;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:16px; background:var(--bg); color:var(--fg);
+    font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:960px;margin:0 auto}
+  header{margin-bottom:20px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+  h1{font-size:22px;margin:0 0 10px;line-height:1.35}
+  h2{font-size:18px;margin:30px 0 12px;padding-left:10px;border-left:4px solid var(--accent)}
+  h3{font-size:15px;margin:20px 0 8px}
+  .meta{font-size:13px;color:var(--muted)}
+  .meta div{margin:3px 0}
+  .lead{
+    background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
+    border-radius:8px;padding:14px 16px;margin:16px 0;font-size:15px;
+  }
+  table{
+    width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;
+    background:var(--card);border-radius:8px;overflow:hidden;
+  }
+  th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+  th{background:var(--infobg);font-weight:600}
+  tr:last-child td{border-bottom:none}
+  code{
+    background:var(--infobg);padding:1px 5px;border-radius:4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;
+    word-break:break-all;
+  }
+  pre{
+    background:var(--card);border:1px solid var(--line);border-radius:8px;
+    padding:12px 14px;overflow-x:auto;font-size:12.5px;line-height:1.55;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  pre code{background:none;padding:0}
+  .tag{
+    display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;
+    font-weight:600;white-space:nowrap;
+  }
+  .t-ok{background:var(--okbg);color:var(--ok)}
+  .t-warn{background:var(--warnbg);color:var(--warn)}
+  .t-bad{background:var(--badbg);color:var(--bad)}
+  .t-info{background:var(--infobg);color:var(--info)}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
+  .toc ol{margin:6px 0 0;padding-left:20px;font-size:13.5px}
+  .toc a{color:var(--accent);text-decoration:none}
+  .toc a:hover{text-decoration:underline}
+  .hl-ok{background:var(--okbg);color:var(--ok);font-weight:600;padding:1px 6px;border-radius:4px}
+  .hl-bad{background:var(--badbg);color:var(--bad);font-weight:600;padding:1px 6px;border-radius:4px}
+  .hl-warn{background:var(--warnbg);color:var(--warn);font-weight:600;padding:1px 6px;border-radius:4px}
+  footer{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+  @media (max-width:600px){
+    body{padding:12px;font-size:14px}
+    h1{font-size:19px}
+    h2{font-size:16px}
+    table{font-size:12.5px;display:block;overflow-x:auto;white-space:nowrap}
+    td{white-space:normal;min-width:100px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>饲料法规 RAG 项目 · 现状报告</h1>
+  <div class="meta">
+    <div><strong>报告日期</strong>：2026-11-17</div>
+    <div><strong>测量方式</strong>：生产环境实调 + 生产 D1 直查 + 本地门禁实跑 + 25 项体检脚本（非文档复述）</div>
+    <div><strong>代码基线</strong>：<code>deploy/c-b-hybrid</code> @ <code>3cc831d</code>（<span class="hl-warn">本地领先 origin 1 个 commit，未 push</span>）</div>
+    <div><strong>生产地址</strong>：前端 https://siliao-web.pages.dev · API https://siliao-api.guoguoping.workers.dev</div>
+    <div><strong>生产部署</strong>：Worker 最后一次部署 2026-11-16 17:28 · Pages 代理链路正常</div>
+  </div>
+</header>
+
+<div class="lead">
+  <strong>一句话结论</strong><br>
+  <strong>生产链路健康，语料结构无缺陷。</strong>相比 11-15 的报告，最大的变化是
+  <span class="hl-ok">HTML 实体残留已彻底修复并上线生产</span>（D1 实测 <code>&amp;lt;</code> 残留 = 0），
+  <span class="hl-ok">问答延迟从「中位数 60s、偶发 524」回落到 8-18s</span>（本次 3 次实调无 524）。
+  剩余唯一业务阻塞没有变：<span class="hl-bad">② 合规速查双闸门仍未开</span>。
+  本轮挖出一个新问题：<span class="hl-bad">QA 答案质量不稳定</span>（3 次实调有 1 次返回「未找到相关规定」且引用为空）。
+</div>
+
+<div class="toc">
+  <strong>目录</strong>
+  <ol>
+    <li><a href="#s1">结论速览</a></li>
+    <li><a href="#s2">生产实测明细</a></li>
+    <li><a href="#s3">门禁现状</a></li>
+    <li><a href="#s4">唯一业务阻塞：合规速查双闸门</a></li>
+    <li><a href="#s5">本轮新发现的问题</a></li>
+    <li><a href="#s6">代码结构与 ADR</a></li>
+    <li><a href="#s7">未完成功能</a></li>
+    <li><a href="#s8">下一步（双档）</a></li>
+    <li><a href="#s9">已踩过的坑</a></li>
+    <li><a href="#s10">资源快照</a></li>
+  </ol>
+</div>
+
+<h2 id="s1">一、结论速览</h2>
+
+<table>
+<thead><tr><th>维度</th><th>状态</th><th>本次实测依据</th></tr></thead>
+<tbody>
+<tr><td>① 法规检索</td><td><span class="tag t-ok">生产可用</span></td><td><code>/api/search?q=维生素C</code> 200 · 2.9s · 命中原文表格</td></tr>
+<tr><td>③ 知识问答</td><td><span class="tag t-warn">延迟已修复，质量不稳</span></td><td>3/3 次 200，延迟 <strong>7.9 / 14.7 / 17.5s</strong>（中位 14.7s）；<strong>但 1/3 次返回「未找到相关规定」且 citations 为空</strong></td></tr>
+<tr><td>④ 知识图谱</td><td><span class="tag t-ok">生产可用</span></td><td><code>/api/entities?q=维生素</code> → <strong>15 条</strong>（连跑 5 次稳定）；<code>/api/entity/烟酰胺</code> → 2 条关联</td></tr>
+<tr><td>② 用量合规速查</td><td><span class="tag t-bad">闸门未开</span></td><td>37 规则 + 387 目录 <strong>双表全 <code>pending</code></strong> → 恒返回 <code>not_covered</code></td></tr>
+<tr><td>⑤ 法规监测</td><td><span class="tag t-ok">健康</span></td><td><code>/api/monitoring/runs</code> 200 · 连续 <code>status=ok</code> · bodiesFail=0</td></tr>
+<tr><td>③ 多轮会话</td><td><span class="tag t-ok">生产可用</span></td><td>表已建 · 引用正常</td></tr>
+<tr><td>数据质量</td><td><span class="tag t-ok">18 OK / 2 WARN / 1 BAD / 1 BLOCKED</span></td><td><code>quality_report.py --check</code> 实跑</td></tr>
+</tbody>
+</table>
+
+<h3>关键变化（vs 11-15 报告）</h3>
+<ol>
+<li><span class="hl-ok">✅ HTML 实体残留清零</span> —— 1572 处 <code>&amp;lt;</code>/<code>&amp;gt;</code> 全部反转义并已同步生产 D1</li>
+<li><span class="hl-ok">✅ 问答延迟回落</span> —— 60s 中位数 → 14.7s；本次 3 次无 524</li>
+<li><span class="hl-bad">🆕 QA 答案质量不稳定</span> —— 同问题 3 次有 1 次答「未找到相关规定」且零引用</li>
+<li><span class="hl-bad">🔴 bge 语料有 2 条幽灵向量</span> —— D1 已无该条目，语义层仍在召回</li>
+<li><span class="hl-warn">⚠️ 本地领先 origin 1 个 commit</span> —— <code>3cc831d</code> 未 push</li>
+</ol>
+
+<h2 id="s2">二、生产实测明细（2026-11-17 19:4x）</h2>
+
+<h3>2.1 端点矩阵</h3>
+<table>
+<thead><tr><th>端点</th><th>方法</th><th>实测</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td>GET</td><td><span class="tag t-ok">200</span> · 1.0s</td></tr>
+<tr><td><code>/api/documents</code></td><td>GET</td><td><span class="tag t-ok">200</span> · 61177 B · 0.5s</td></tr>
+<tr><td><code>/api/search?q=维生素C</code></td><td>GET</td><td><span class="tag t-ok">200</span> · 31984 B · 2.9s · 命中含原文表格</td></tr>
+<tr><td><code>/api/entities?q=维生素</code></td><td>GET</td><td><span class="tag t-ok">200</span> · <strong>15 条</strong>（连跑 5 次稳定）</td></tr>
+<tr><td><code>/api/entity/烟酰胺</code></td><td>GET</td><td><span class="tag t-ok">200</span> · 2 条关联条文</td></tr>
+<tr><td><code>/api/entity/L-抗坏血酸(维生素C)</code></td><td>GET</td><td><span class="tag t-info">200</span> <code>entity_not_found</code>（括号别名未命中）</td></tr>
+<tr><td><code>/api/qa</code></td><td>POST</td><td><span class="tag t-warn">200 ×3</span> · <strong>7.9 / 14.7 / 17.5s</strong> · 1 次空引用</td></tr>
+<tr><td><code>/api/compliance/usage</code></td><td>POST</td><td><span class="tag t-bad">200</span> <code>not_covered</code> · 闸门未开</td></tr>
+<tr><td><code>/api/monitoring/runs</code></td><td>GET</td><td><span class="tag t-ok">200</span> · 连续 <code>ok</code> · found=5 · bodiesFail=0</td></tr>
+<tr><td><code>/api/compliance/recipe</code></td><td>POST</td><td><span class="tag t-info">404</span>（C2 未实现）</td></tr>
+<tr><td><code>/api/compliance/label</code></td><td>POST</td><td><span class="tag t-info">404</span>（C3 未实现）</td></tr>
+<tr><td><code>/api/calendar</code></td><td>GET</td><td><span class="tag t-info">404</span>（未实现）</td></tr>
+</tbody>
+</table>
+
+<h3>2.2 D1 远程直查（<code>wrangler d1 execute --remote</code>）</h3>
+<pre><code>articles              3162   (body 1,269,999 字符 · p50=115 · p90=1460 · max=3000)
+articles_fts          2976
+chapters               531
+documents              196
+entities               481   (SUBSTANCE 398 / 其他类型 83)
+substance_catalog      387   review_status: pending 387   ← 第二道闸门
+compliance_rules        37   review_status: pending 37    ← 第一道闸门</code></pre>
+
+<p><strong>关键验证</strong>：</p>
+<ul>
+<li><code>SELECT count(*) FROM articles WHERE instr(body,'&amp;lt;')&gt;0</code> → <strong>0</strong><br>
+→ <span class="hl-ok">HTML 实体反转义已完整落地生产 D1</span></li>
+<li><code>SELECT count(*) FROM entities WHERE instr(name,'维生素')&gt;0</code> → <strong>15</strong><br>
+→ D1 数据正确，实体搜索功能正常（早期 0 条为 D1 读副本短暂不一致，复测已恢复）</li>
+</ul>
+
+<h3>2.3 基础设施</h3>
+<table>
+<thead><tr><th>项</th><th>状态</th><th>实测</th></tr></thead>
+<tbody>
+<tr><td>前端 https://siliao-web.pages.dev</td><td><span class="tag t-ok">200</span></td><td>1.0s</td></tr>
+<tr><td>Worker 直连</td><td><span class="tag t-ok">200</span></td><td>0.4s（11-15 报告里的「本机直连超时」已不成立）</td></tr>
+<tr><td>Pages → Worker 代理</td><td><span class="tag t-ok">正常</span></td><td>响应正常，<code>X-Proxied-By</code> 链路通</td></tr>
+<tr><td>bge 语义服务</td><td><span class="tag t-ok">200</span></td><td><code>https://ns.hbnongfengyuan.cn/health</code> · BAAI/bge-m3 · dim 1024 · <strong>corpus 3164</strong> · uptime 84686s</td></tr>
+<tr><td>检索降级标记</td><td><span class="tag t-ok">degraded=false</span></td><td>语义召回生效</td></tr>
+<tr><td>⑤ Cron</td><td><span class="tag t-ok">正常</span></td><td>连续 <code>status=ok</code> · found=5 · bodiesFail=0 · new=0 · rev=0</td></tr>
+</tbody>
+</table>
+
+<h2 id="s3">三、门禁现状（本地实跑）</h2>
+<table>
+<thead><tr><th>门禁</th><th>结果</th><th>对比</th></tr></thead>
+<tbody>
+<tr><td>worker 单测</td><td><span class="tag t-ok">309/309</span>（20 个测试文件）</td><td>持平</td></tr>
+<tr><td>worker typecheck</td><td><span class="tag t-ok">干净</span></td><td>持平</td></tr>
+<tr><td>检索 eval</td><td><span class="tag t-ok">recall@10 76.0% / MRR 0.647</span></td><td>与基线严丝合缝</td></tr>
+<tr><td>引用准确率</td><td><span class="tag t-ok">100%</span>（阈值 95%）</td><td>持平</td></tr>
+<tr><td>数据体检 25 项</td><td><span class="tag t-ok">18 OK / 2 WARN / 1 BAD / 1 BLOCKED</span></td><td>11-16 是 17/3/1/0</td></tr>
+</tbody>
+</table>
+
+<p><span class="hl-warn">⚠️</span> 体检脚本的 D1 读需要有效 token。<strong>wrangler OAuth token TTL 只有 1 小时</strong>，本次实测前已跑 <code>python build/export/refresh_cf_token.py</code> 刷新（过期时 401）。</p>
+
+<h2 id="s4">四、🔴 唯一业务阻塞：合规速查双闸门（未变）</h2>
+<pre><code>compliance_rules    : 37 条 | pending 37  | reviewed 0
+substance_catalog   : 387 条 | pending 387 | reviewed 0</code></pre>
+
+<p>生产实测（参数齐全）：</p>
+<pre><code>POST /api/compliance/usage
+{"substance":"维生素C","species":"猪","value":200,"unit":"mg/kg"}
+→ {"status":"not_covered","matchedSubstance":null,"matchMethod":null,
+   "ruleHits":[],
+   "coverageGap":{"reason":"规则库未覆盖该物质/动物组合, 需人工确认",
+                  "relatedArticles":[...]}}</code></pre>
+
+<p><strong>两道闸门任一没开都恒返回 <code>not_covered</code></strong> —— 只开规则不放行目录没有用。<code>review_checklist.csv</code> 37 行的 <code>decision</code> 列 <strong>仍 100% 为空</strong>，一条都没校核过。</p>
+
+<p><strong>这是业务方的人工动作，不是技术债。</strong>人工量：37 规则 + 387 目录 ≈ 2-3 小时。</p>
+
+<h2 id="s5">五、🆕 本轮新发现的问题</h2>
+
+<h3>5.1 【P1 · 答案质量】同问题 3 次实调有 1 次答不出来且零引用</h3>
+<p>同一问题「维生素C 限量」连跑 3 次：</p>
+<pre><code>try1  200  17.5s  ✅ 答案正确（猪150～300 mg/kg …）  有引用
+try2  200  14.7s  ❌ "未找到相关规定"                citations: []   ← 空引用
+try3  200   7.9s  ⚠️ "未找到相关规定。检索证据[3]仅列示了…"  有引用但自我否定</code></pre>
+
+<p><strong>根因判断</strong>：try2 的 <code>retrieval</code> 数组非空（能拿到 <code>…46_饲料添加剂安全使用规范__p001_s00</code>），但<strong>引用抽取环节没把证据转成 citations</strong> → LLM 认为「没有证据」→ 拒答。try3 更严重：<strong>检索到了正确条文，LLM 却自己否定</strong>。</p>
+
+<p>这是比延迟更严重的问题 —— <strong>延迟是慢，答不出来是错</strong>。11-15 报告只记了「延迟 + 524」，没测出这个。</p>
+
+<p><strong>这条必须在下一轮修复</strong>：引用抽取的失败路径需要单测覆盖，以及 prompt 里对「检索证据非空但引用为空」这种组合要有兜底。</p>
+
+<h3>5.2 【P2 · 语义层】bge 语料有 2 条幽灵向量</h3>
+<pre><code>BGE_COVERAGE: bge 3164 条 · D1 3162 条 · D1 有而 bge 无 0 · bge 有而 D1 无 2
+  · …126_农业农村部办公厅关于开展"瘦肉精"专项整治行动的通知__a004_s08
+  · …126_农业农村部办公厅关于开展"瘦肉精"专项整治行动的通知__a004_s07</code></pre>
+
+<p>语料反转义后切分边界变了（<code>0652.md</code> 变短 → 少 2 片），D1 已删，但 <strong>bge cache 还留着旧向量</strong> → 语义层召回这些 id 时 Worker 取不到正文，返回空条目。</p>
+
+<p><code>build/export/embed_articles.py</code> 在 11-17 commit 里已加了内容哈希校验（能识别这类孤儿），但 <strong>bge 服务端的 cache 还没重灌</strong> —— 需要在 bge 侧跑一次重建。</p>
+
+<h3>5.3 【P2】<code>/api/entity/L-抗坏血酸(维生素C)</code> 返回 <code>entity_not_found</code></h3>
+<p>括号别名查询未命中（<code>/api/entities?q=维生素</code> 能命中 15 条）。说明<strong>单实体端点的别名解析路径与列表端点不一致</strong> —— 列表走 <code>instr(name,?)</code>，单实体端点走另一套 alias 匹配。两条路径需要对齐。</p>
+
+<h3>5.4 【流程】本地领先 origin 1 个 commit</h3>
+<pre><code>deploy/c-b-hybrid  3cc831d [origin/deploy/c-b-hybrid: ahead 1]
+  fix(corpus): HTML 实体反转义 + 三个同步口径修正</code></pre>
+
+<p><strong>D1 的数据已经同步了</strong>（实测 <code>&amp;lt;</code> 残留 = 0），但<strong>代码本身没 push</strong>。下次 push 会触发 deploy workflow 重部署 Worker —— 这是好事（把 11-17 的改动固化到部署），但要意识到 <strong>push = 一次生产重部署</strong>。</p>
+
+<h2 id="s6">六、代码结构（ADR-004 DDD 落地态）</h2>
+<pre><code>query/worker/src/
+├── index.ts                        (只做「Request 交给路由层」)
+├── interfaces/http/routes/         regulation / inquiry / compliance / retrieval / monitoring
+├── interfaces/acl/                 llm · llm-stream · embedding · regulation · moa-source
+├── application/                    inquiry · compliance · monitoring
+├── domain/                         ① regulation ② compliance ③ inquiry ④(空壳) ⑤ monitoring
+└── infrastructure/                 persistence/d1(6 repo) · persistence/retrieval(hybrid)</code></pre>
+
+<table>
+<thead><tr><th>ADR</th><th>主题</th><th>状态</th></tr></thead>
+<tbody>
+<tr><td>0001</td><td>检索后端选型 FTS5(trigram)</td><td><span class="tag t-ok">Accepted</span></td></tr>
+<tr><td>0003</td><td>语料重建 + bigram RRF + 标题加权</td><td><span class="tag t-ok">Accepted</span></td></tr>
+<tr><td>0004</td><td>DDD 限界上下文与分层</td><td><span class="tag t-warn">Proposed（待业务方确认后转 Accepted）</span></td></tr>
+<tr><td>0005</td><td>方案文档 vs 实现对照</td><td><span class="tag t-info">提案</span></td></tr>
+<tr><td>0006</td><td>M4 监测数据源选型与实现路径</td><td><span class="tag t-ok">Accepted（已实现）</span></td></tr>
+</tbody>
+</table>
+
+<p><span class="hl-warn">⚠️</span> ADR-004 仍是 <strong>Proposed</strong>。它是整个代码结构的宪法，建议顺手转 Accepted。</p>
+
+<h2 id="s7">七、未完成功能（实测复核）</h2>
+<table>
+<thead><tr><th>#</th><th>功能</th><th>状态</th><th>阻塞</th><th>工作量</th></tr></thead>
+<tbody>
+<tr><td>3</td><td><strong>37 条规则校核</strong></td><td><span class="tag t-warn">等人</span></td><td><strong>业务方人工</strong></td><td>2-3 小时</td></tr>
+<tr><td>3b</td><td><strong>🆕 387 条物质目录放行</strong></td><td><span class="tag t-warn">等人</span></td><td><strong>业务方人工</strong></td><td>需先核名/别名</td></tr>
+<tr><td>5</td><td>组合/条件规则抽取</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>1-2 天</td></tr>
+<tr><td>4</td><td>禁用规则抽取</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>2-3 天</td></tr>
+<tr><td>9</td><td>合规日历</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>2-3 天</td></tr>
+<tr><td>10</td><td>版本追溯 + 领域标记</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>2-3 天</td></tr>
+<tr><td>6</td><td>C2 配方批量审查</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>5-8 天</td></tr>
+<tr><td>7</td><td>C3 标签审查(GB 10648)</td><td><span class="tag t-info">未开工</span></td><td>可做</td><td>5-8 天</td></tr>
+</tbody>
+</table>
+
+<p><strong>依赖链</strong>：#4 禁用规则 → #6 C2 配方审查。</p>
+
+<p><strong>⑤ 监测的剩余缺口（诚实列）</strong>：<code>RegulationReleaseDetected</code> <strong>无消费者</strong>（<code>ingestRelease</code> 未开）· <strong>无推送通道</strong>（订阅表只落库不发通知）· 只到<strong>公告级 diff</strong>（条文级未做）· 关键词表需人工维护 · 无爬虫健康外部告警。</p>
+
+<p><strong>明确不做（数据源不存在，不是没排期）</strong>：企业资质审查 · 抽检「同类产品风险提示」· 合规日历·换证年检提醒 · 真正的历史版本回溯 · 「物质→可用替代品」映射 · 跨模块 Planner。</p>
+
+<h2 id="s8">八、下一步（双档）</h2>
+
+<h3>快档（半天到一天，纯工程，无人工依赖）</h3>
+<table>
+<thead><tr><th>项</th><th>做法</th><th>收益</th><th>代价 / 债</th></tr></thead>
+<tbody>
+<tr><td><strong>A1 · 修引用抽取的失败路径</strong></td><td>排查「retrieval 非空但 citations 为空」，补单测锁死</td><td><strong>消除「答不出来」</strong> —— 比延迟更严重</td><td>需复现用例进 eval</td></tr>
+<tr><td><strong>A2 · 对齐单实体端点的别名解析</strong></td><td><code>/api/entity/L-抗坏血酸(维生素C)</code> 应命中</td><td>括号别名检索可用</td><td>与列表端点共用一套匹配器</td></tr>
+<tr><td><strong>A3 · bge cache 重建</strong></td><td>在 bge 侧按新语料重灌，丢弃 2 条孤儿向量</td><td>语义层不再返回空条目</td><td>bge 服务一次全量重建</td></tr>
+<tr><td><strong>A4 · push <code>3cc831d</code> + 触发部署</strong></td><td>落后的 commit 上线</td><td>代码与生产数据对齐</td><td><strong>push = 一次生产重部署</strong>，需确认</td></tr>
+<tr><td><strong>A5 · ADR-004 转 Accepted</strong></td><td>改 ADR 状态</td><td>架构宪法落地</td><td>无</td></tr>
+<tr><td><strong>A6 · 文档同步</strong></td><td>README / project-status 停在 11-09</td><td>消除认知偏差</td><td>无</td></tr>
+</tbody>
+</table>
+
+<h3>对档（1-2 周）</h3>
+<table>
+<thead><tr><th>项</th><th>做法</th><th>收益</th><th>代价 / 债</th></tr></thead>
+<tbody>
+<tr><td><strong>B1 · 双闸门开闸</strong></td><td>37 规则逐条校核 + 387 目录核名放行</td><td>② 正式上线，三态可实测</td><td><strong>人工 2-3 小时，卡在人</strong></td></tr>
+<tr><td><strong>B2 · 问答质量 eval 体系</strong></td><td>建「引用抽取成功率」指标 + 真实 API 跑全量</td><td>防止「答不出来」回归</td><td>需真打 API，成本上升</td></tr>
+<tr><td><strong>B3 · #10 版本追溯 + 领域标记</strong></td><td>加 <code>domain</code> + <code>supersedes_doc_id</code></td><td>支持「只查兽药法规」</td><td>schema 变更 → 单独 migration（<strong>绝不能重跑 schema.sql</strong>）</td></tr>
+<tr><td><strong>B4 · #5 + #4 规则抽取</strong></td><td>组合/条件 + 禁用规则</td><td>覆盖 39 个含「禁用」条款的文件</td><td>抽取必须走 <code>review_status</code> 闸门</td></tr>
+</tbody>
+</table>
+
+<div class="lead">
+  <strong>我建议的顺序</strong><br>
+  <strong>A1 → A2 → A3 打包做</strong>（纯工程，无人工依赖），同时把 B1 的校核清单发给业务方。
+  A1 是本轮唯一<strong>产生错误答案</strong>的问题 —— 延迟已经回落，答案对错才是业务命门。
+  B1 是 ② 上线的唯一门槛，但<strong>卡在人</strong>，越早发起越好。
+</div>
+
+<h2 id="s9">九、已踩过的坑（别重蹈）</h2>
+<ol>
+<li><strong><code>return promise</code> 不会进 try/catch</strong> —— 必须 <code>return await promise</code>。</li>
+<li><strong><code>.gitignore</code> 行内注释不生效</strong> —— <code>Images/   # 说明</code> 整行都是匹配模式，曾提交 3.2GB 扫描图。注释单独占一行。</li>
+<li><strong>不能重跑 <code>schema.sql</code></strong> —— 生产库 3162 条条文，wrangler 4.127+ 对「schema 变了」的库报 <code>D1_RESET_DO</code>，<strong>会清空远端表</strong>。用 <code>migrate_c1.sql</code> / <code>migrate_c15.sql</code> 单独跑。</li>
+<li><strong>不要用 wrangler OAuth token 跑 CI</strong> —— 1 小时过期且 refresh_token 每次轮换。</li>
+<li><strong>SQLite 的 <code>LIKE</code> 对中文无效</strong> —— 实测 <code>?q=维生素</code> → 0 条。改用 <code>instr()</code> → 15 条。<strong>换回 LIKE 不会报错，只是永远搜不到东西。</strong></li>
+<li><strong>eval 不指定公网 BGE 地址会静默退化</strong> —— 看着像指标掉了，实际没测到 hybrid。</li>
+<li><strong>reasoning 模型 <code>max_tokens</code> 与 <code>content</code> 共用配额</strong> —— 给太小答案整段变空，给太大延迟劣化到 40-60s，<strong>再大就撞 100s 变 524</strong>。</li>
+<li><strong>合规速查是两道闸门</strong> —— 只校核规则不放行目录，判定恒为 <code>not_covered</code>。</li>
+<li><strong><code>/api/qa</code> 的 body 字段是 <code>q</code></strong>（别名 <code>question</code>/<code>ask</code>）。写错字段名会静默返回 400 <code>missing_query</code>。</li>
+<li><strong><code>/api/compliance/usage</code> 必须 <code>value</code> 数字 + <code>unit</code> 必填</strong> —— 缺一个都是 400。</li>
+<li><strong>GB 10648 的 PDF 文本层是坏的</strong> —— Identity-H CID 但没有 ToUnicode CMap，<code>get_text()</code> 抽出来是乱码，<strong>渲染却完全正常</strong>。只能 OCR。</li>
+<li><strong><code>MiniMax-Text-01</code> 已被 provider 下线</strong>(404)。</li>
+<li><strong>reasoning 模型会吐 <code>&lt;think&gt;</code> 思考块</strong> —— 不剥掉会污染语料（而且这段话会进 D1 被检索到）。</li>
+<li><strong><code>ingest_minimax.py</code> 把 <code>minimax/</code> 下任何非「<code>&lt;4位数字&gt;.md</code>」的目录当成一份新文档</strong> —— OCR 工作目录放 <code>minimax/</code> 里会被吃成一个新文档。工作产物要放语料树<strong>外面</strong>。</li>
+<li><strong>article_id 会被复用</strong> —— 语料重切后，同 id 可能对应完全不同的正文。增量同步的 FTS 差集必须比<strong>内容</strong>，不能只比「存在与否」。</li>
+<li><strong>Windows 终端发中文 JSON 给 curl 会变乱码</strong> —— 实测中文问句 16/22 个字符变成 U+FFFD，导致检索跑偏、LLM 答「未找到相关规定」。<strong>这会伪装成「检索坏了」</strong>。验证接口用 Python <code>urllib</code>（显式 <code>.encode('utf-8')</code>）。</li>
+<li><strong>wrangler OAuth token TTL 只有 1 小时</strong> —— 过期后 D1 写入/读取报 401。用 <code>python build/export/refresh_cf_token.py</code> 刷新（过期也能用）。</li>
+<li><strong>D1 读副本可能短暂不一致</strong> —— 本轮首次调 <code>/api/entities?q=维生素</code> 返回 0 条，复测 5 次全部 15 条。<strong>单次 0 条不能立刻判死</strong>，必须复测再下结论。</li>
+<li><strong>改正文必须连 FTS 一起重灌</strong> —— <code>articles</code> 改了正文而 FTS 没跟上，搜到的还是旧文。<code>sync_d1_corpus.py</code> 现在按<strong>内容 + sort_order</strong> 比对。</li>
+<li><strong><code>sort_order</code> 也要比</strong> —— 语料重切后条文位置会变（反转义让 0652.md 变短 → 切分少 2 片 → 后面条文 <code>_ord</code> 全部前移）。只比正文识别不出来。</li>
+</ol>
+
+<h2 id="s10">十、资源快照</h2>
+<table>
+<thead><tr><th>项</th><th>值</th></tr></thead>
+<tbody>
+<tr><td>语料 <code>minimax/</code></td><td>1021 页 → 4.8 MB</td></tr>
+<tr><td>D1 <code>articles</code></td><td>3162 条 · body 1,269,999 字符</td></tr>
+<tr><td>D1 <code>articles_fts</code></td><td>2976 条（刻意排除封面/目录 186 条）</td></tr>
+<tr><td>bge 服务</td><td><code>https://ns.hbnongfengyuan.cn</code> · BAAI/bge-m3 · dim 1024 · corpus <strong>3164</strong>（D1 是 3162，差 2 条幽灵）</td></tr>
+<tr><td>LLM</td><td>MiniMax-M3.1-Flash（reasoning 模型，OpenAI 兼容端点）</td></tr>
+<tr><td>Worker 最后部署</td><td>2026-11-16 17:28</td></tr>
+<tr><td>tag</td><td><code>v1.0.0-production</code> @ <code>b4645d7</code>（纯 RAG 基线，M1~M4 均在其后）</td></tr>
+</tbody>
+</table>
+
+<footer>
+  <p><strong>关联文档</strong></p>
+  <ul>
+    <li><code>docs/project-status-2026-11-15.md</code> — 上一版现状（本报告的增量来源）</li>
+    <li><code>docs/data-quality-report-2026-11-16.md</code> — 数据质量体检报告（25 项检查）</li>
+    <li><code>docs/unfinished-features.md</code> — 未完成功能清单</li>
+    <li><code>docs/adr/0004-ddd-bounded-contexts.md</code> — DDD 限界上下文（<strong>仍 Proposed</strong>）</li>
+    <li><code>docs/deployment-info.md</code> — 生产资源与凭据权限</li>
+    <li><code>build/export/quality_report.py</code> — 本报告的体检脚本（25 项）</li>
+    <li><code>build/export/sync_d1_corpus.py</code> — D1 增量同步（按内容 + sort_order 比对）</li>
+    <li><code>build/export/embed_articles.py</code> — bge 向量生成（内容哈希校验 + 孤儿丢弃）</li>
+    <li><code>build/export/apply_review_checklist.py</code> — <strong>两道闸门</strong>的权威说明 + 回写脚本</li>
+  </ul>
+</footer>
+
+</div>
+</body>
+</html>
