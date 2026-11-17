@@ -28,8 +28,10 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -67,21 +69,39 @@ def wrangler_token() -> str:
     raise SystemExit("找不到 wrangler OAuth token")
 
 
-def raw(sql: str, params: list | None = None, timeout: int = 300) -> dict:
-    req = urllib.request.Request(
-        API,
-        data=json.dumps({"sql": sql, "params": params or []}).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {wrangler_token()}",
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read()[:600].decode("utf-8", "replace")
-        return {"http_error": e.code, "body": body}
+def raw(sql: str, params: list | None = None, timeout: int = 300,
+        retries: int = 3) -> dict:
+    """D1 raw API 调用。
+
+    ⚠️ **写操作必须重试** —— 1396 条 UPDATE 跑 10 分钟,期间偶发
+    读超时(实测 socket read timeout)会中断整个同步。
+    中断在 UPDATE 循环里是安全的(已写的已生效,重跑会跳过),
+    但**不加重试就得手动重跑**。
+    """
+    last = None
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(
+            API,
+            data=json.dumps({"sql": sql, "params": params or []}).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {wrangler_token()}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read()[:600].decode("utf-8", "replace")
+            # 4xx 是**请求本身**的问题(语法错、约束冲突),重试没用
+            if 400 <= e.code < 500:
+                return {"http_error": e.code, "body": body}
+            last = {"http_error": e.code, "body": body}
+        except (TimeoutError, urllib.error.URLError, OSError) as e:
+            last = {"http_error": 0, "body": f"{type(e).__name__}: {e}"}
+        if attempt < retries:
+            time.sleep(2 * attempt)
+    return last or {"http_error": -1, "body": "unknown"}
 
 
 def query(sql: str, params: list | None = None) -> list[tuple]:
@@ -202,6 +222,11 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="只算差集,不写")
     ap.add_argument("--apply", action="store_true", help="写生产")
     ap.add_argument("--batch", type=int, default=BATCH)
+    ap.add_argument(
+        "--delete-orphans",
+        action="store_true",
+        help="删除「生产有、语料无」的孤儿条文(仅删可见文本已被新语料覆盖的)",
+    )
     args = ap.parse_args()
 
     if not args.check and not args.apply:
@@ -218,9 +243,22 @@ def main() -> int:
     )
 
     rows = query(
-        "SELECT article_id, number, title, body FROM articles"
+        "SELECT article_id, number, title, body, sort_order FROM articles"
     )
-    remote = {r[0]: {"number": r[1] or "", "title": r[2] or "", "body": r[3] or ""} for r in rows}
+    remote = {
+        r[0]: {
+            "number": r[1] or "",
+            "title": r[2] or "",
+            "body": r[3] or "",
+            # ⚠️ sort_order 也要比!语料重切后条文的**位置**会变
+            #    (实测:反转义让一个文件变短 → 切分少 2 片 → 后面条文的
+            #    _ord 全部前移)。只比正文的话,「内容没变但位置变了」的条文
+            #    不会被识别出来 → 生产 sort_order 保持旧值 →
+            #    章节内出现两个相同 sort_order → 拼接顺序乱。
+            "sort_order": r[4],
+        }
+        for r in rows
+    }
     print(f"[remote] {len(remote)} articles")
 
     rem_ch = {r[0] for r in query("SELECT chapter_id FROM chapters")}
@@ -233,7 +271,13 @@ def main() -> int:
         if aid not in remote:
             continue
         r = remote[aid]
-        if a["body"] != r["body"] or a["title"] != r["title"] or a["number"] != r["number"]:
+        if (
+            a["body"] != r["body"]
+            or a["title"] != r["title"]
+            or a["number"] != r["number"]
+            # ⚠️ sort_order 变了也要更新(见上面 remote 的注释)
+            or a.get("sort_order") != r.get("sort_order")
+        ):
             to_update.append(a)
     orphans = [aid for aid in remote if aid not in local]
 
@@ -288,7 +332,52 @@ def main() -> int:
         print(f"       ... 还有 {len(to_update)-10} 条")
     if orphans:
         print(f"       ! 生产有语料无: {orphans[:5]}{' ...' if len(orphans)>5 else ''}")
-        print("         (不自动删 —— 删除不可逆,需人工确认)")
+        print("         (默认不删 —— 删除不可逆)")
+        if args.delete_orphans:
+            # ⚠️ 删除前必须验证:这条的**可见文本**已被新语料覆盖,
+            #    否则会真丢数据。
+            #    判据:反转义 + 去标签 + 去空白后,生产正文的纯文本
+            #    必须能在新语料的纯文本里找到。
+            #
+            # ⚠️ **不能只拼一份** 做子串匹配 —— 切分是按长度切的,
+            #    旧分片边界和新分片边界不同,一条旧分片的纯文本可能
+            #    跨在新语料的两个分片之间(拼接顺序变了就匹配不上)。
+            #    实测:2 条孤儿按单份拼接匹配失败,按「全部正文拼接」匹配成功。
+            #    所以这里用**全部**本地正文拼成一个大串。
+            #
+            # ⚠️ **必须先反转义再去标签** —— 生产 body 里还是 `&lt;br&gt;`
+            #    这种**转义过的**换行标记,`<[^>]+>` 剥不掉它
+            #    (它不是真标签)。不反转义的话,生产纯文本带 `&lt;br&gt;`
+            #    而本地是 `<br>`,字符对不上,会误判成「未被覆盖」而拒绝删除。
+            def plain_text(s: str) -> str:
+                s = html_lib.unescape(s or "")
+                return re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", s))
+
+            local_plain = "".join(plain_text(a["body"]) for a in local.values())
+            deletable = []
+            for aid in orphans:
+                row = query(
+                    "SELECT body FROM articles WHERE article_id = ?1", [aid]
+                )
+                if not row:
+                    continue
+                plain = plain_text(row[0][0])
+                if plain and plain in local_plain:
+                    deletable.append(aid)
+                else:
+                    print(f"         ! {aid[-46:]} 的可见文本**未被**新语料覆盖 —— 不删")
+            if deletable:
+                for aid in deletable:
+                    for table in ("articles_fts", "articles"):
+                        r = raw(f"DELETE FROM {table} WHERE article_id = ?1", [aid])
+                        if not r.get("success"):
+                            print(f"[d1] DELETE {table} 失败 {aid}: {str(r)[:300]}")
+                            return 1
+                print(f"[d1] DELETE {len(deletable)} 条已被覆盖的孤儿条文"
+                      f"({len(orphans) - len(deletable)} 条保留)")
+                orphans = [o for o in orphans if o not in deletable]
+            else:
+                print("         (无孤儿可安全删除)")
 
     if args.check:
         print("\n[CHECK] 未写入")

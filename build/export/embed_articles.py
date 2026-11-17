@@ -25,6 +25,7 @@
 """
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import os
 import sqlite3
@@ -167,12 +168,29 @@ def main() -> int:
             print(f"[WARN] dim={hc.get('dim')} (expected 1024 for bge-m3)", flush=True)
 
     # Load existing cache for resume
+    #
+    # ⚠️ **必须按内容哈希失效,不能只按 article_id 跳过** ——
+    #    只按 id 跳过的话,「正文改了但 id 没变」的条文会保留**旧向量**。
+    #    实测:HTML 实体反转义改了 16 条正文,但 id 全都还在 ——
+    #    --resume 会直接跳过,语义层继续用旧向量检索**已经不存在的文本**。
+    #    隐蔽度极高:文章数对得上、维度对得上、eval 也可能不报警,
+    #    但语义召回的质量已经悄悄退化了。
     done: dict[str, list[float]] = {}
+    prev_hashes: dict[str, str] = {}
     if args.resume and OUT.exists():
         prev = json.loads(OUT.read_text(encoding="utf-8"))
         for aid, d_, v in prev.get("articles", []):
             done[aid] = v
+        # 兼容旧格式(没有 hashes 字段):那时无法判断内容是否变,
+        # 按「未变」处理 —— 但会在第一次运行时全部重算(因为没 hash)。
+        prev_hashes = prev.get("hashes", {}) or {}
         print(f"[resume] loaded {len(done)} existing embeddings from {OUT}", flush=True)
+        if not prev_hashes:
+            print(
+                "[resume] ⚠️ 旧 cache 没有内容哈希,无法判断哪些向量过期 —— "
+                "本次将全部重算(一次性)",
+                flush=True,
+            )
 
     # Load articles
     #
@@ -189,12 +207,71 @@ def main() -> int:
     print(f"[scan] {len(rows)} articles from sqlite", flush=True)
 
     # Filter to do
-    todo = [(aid, did, text) for aid, did, text in rows if aid not in done]
-    print(f"[todo] {len(todo)} new + {len(done)} cached = {len(rows)} total", flush=True)
+    #
+    # ⚠️ **按内容哈希判定,不能只看 id 在不在** ——
+    #    正文改了但 id 没变的条文必须重算向量,否则语义层
+    #    还在用**已经不存在的文本**的向量做召回。
+    #    判据:cache 里存的 hash 与当前正文算出的 hash 不一致 → 重算。
+    def text_hash(t: str) -> str:
+        return hashlib.sha1((t or "").encode("utf-8")).hexdigest()[:16]
+
+    todo = []
+    kept = 0
+    invalidated = []
+    for aid, did, text in rows:
+        if aid not in done:
+            todo.append((aid, did, text))
+            continue
+        prev_hash = prev_hashes.get(aid)
+        cur_hash = text_hash(text)
+        # ⚠️ **没有旧哈希 = 状态未知,必须重算** ——
+        #    不能当成「没变」。老 cache 没有 hashes 字段,
+        #    若按「没变」处理,会保留**全部**过期向量,而且
+        #    条数还对得上(3164 vs 3162 只差 2),极难发现。
+        if prev_hash is None:
+            invalidated.append(aid)
+            todo.append((aid, did, text))
+        elif prev_hash != cur_hash:
+            invalidated.append(aid)
+            todo.append((aid, did, text))
+        else:
+            kept += 1
+
+    if invalidated:
+        print(
+            f"[resume] ⚠️ {len(invalidated)} 条正文变了,向量需重算 "
+            f"(id 不变但内容变 —— 只按 id 跳过会留下旧向量)",
+            flush=True,
+        )
+        for aid in invalidated:
+            done.pop(aid, None)
+
+    print(
+        f"[todo] {len(todo)} to compute "
+        f"({len(todo) - len(invalidated)} new + {len(invalidated)} changed) "
+        f"+ {kept} cached = {len(rows)} total",
+        flush=True,
+    )
 
     results: list[tuple[str, str, list[float]]] = list(done.items())  # type: ignore
     # convert dict to list form (will rewrite at end)
+    #
+    # ⚠️ **必须丢掉语料里已不存在的 id** ——
+    #    `done` 来自旧 cache,可能含有已被删除的条文(语料重切后分片变少)。
+    #    实测:旧 cache 3164 条,新语料 3162 条,多出的 2 条是**孤儿**
+    #    —— 语义层会召回它们,而 D1 里已经没了,Worker hydrate 不到正文,
+    #    返回**空条目**(比召回不到更糟)。
+    orphan_ids = [aid for aid in done if aid not in {r[0] for r in rows}]
+    if orphan_ids:
+        print(f"[resume] ⚠️ 丢弃 {len(orphan_ids)} 条语料已不存在的孤儿向量", flush=True)
+        for aid in orphan_ids:
+            done.pop(aid, None)
     results = [(aid, "", vec) for aid, vec in done.items()]
+
+    # 当前语料的哈希表(用于写回 cache,下次 --resume 据此判断过期)
+    current_hashes: dict[str, str] = {
+        aid: text_hash(text) for aid, _did, text in rows
+    }
 
     t0 = time.time()
     dim_seen: int | None = None
@@ -217,17 +294,28 @@ def main() -> int:
 
         # 增量保存 (每 50 条 OR 最后一批)
         if done_count % 50 == 0 or done_count == len(todo):
-            _save(results, dim_seen or 1024, BGE_MODEL)
+            _save(results, dim_seen or 1024, BGE_MODEL, current_hashes)
             print(f"  [save] {OUT} ({(OUT.stat().st_size/1024/1024):.2f} MB)", flush=True)
 
     print(f"[done] {len(results)} embeddings in {time.time() - t0:.1f}s", flush=True)
-    _save(results, dim_seen or 1024, BGE_MODEL)
+    _save(results, dim_seen or 1024, BGE_MODEL, current_hashes)
     print(f"[OK] {OUT} ({(OUT.stat().st_size/1024/1024):.2f} MB)", flush=True)
     return 0
 
 
-def _save(articles: list[tuple[str, str, list[float]]], dim: int, model: str) -> None:
-    payload = {"model": model, "dim": dim, "articles": articles}
+def _save(articles: list[tuple[str, str, list[float]]], dim: int, model: str,
+          hashes: dict[str, str] | None = None) -> None:
+    """写 cache。
+
+    ⚠️ 同时写 **内容哈希** —— 下次 --resume 靠它判断「id 在但正文变了」,
+    避免沿用过期向量。老 cache 没有这个字段,读的时候按「全部过期」处理。
+    """
+    payload = {
+        "model": model,
+        "dim": dim,
+        "articles": articles,
+        "hashes": hashes or {},
+    }
     OUT.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
